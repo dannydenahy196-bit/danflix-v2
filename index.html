@@ -5,6 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DANFLIX</title>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+
 <style>
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -20,44 +23,64 @@ header{
  z-index:10;
  background:#111;
  padding:18px;
+ border-bottom:1px solid #333;
 }
 .logo{
  color:#e50914;
- font-size:34px;
+ font-size:36px;
  font-weight:900;
  margin-bottom:15px;
+}
+main{
+ max-width:1400px;
+ margin:auto;
+ padding:16px;
 }
 input,select{
  width:100%;
  padding:14px;
+ margin:6px 0;
  background:#222;
  color:white;
  border:1px solid #444;
- border-radius:8px;
+ border-radius:9px;
  font-size:16px;
- margin:6px 0;
-}
-nav{
- display:flex;
- gap:8px;
- overflow:auto;
- margin-top:10px;
 }
 button{
- background:#252525;
- color:white;
  border:0;
+ background:#292929;
+ color:white;
  padding:13px 18px;
  border-radius:8px;
  font-weight:bold;
  cursor:pointer;
- white-space:nowrap;
 }
 .red{background:#e50914}
-main{
- padding:16px;
- max-width:1400px;
- margin:auto;
+nav{
+ display:flex;
+ gap:8px;
+ overflow:auto;
+ margin-top:12px;
+}
+nav button{white-space:nowrap}
+.panel{
+ background:#151515;
+ padding:18px;
+ border-radius:14px;
+ margin-bottom:22px;
+}
+.player{
+ width:100%;
+ aspect-ratio:16/9;
+ background:black;
+ border-radius:12px;
+ overflow:hidden;
+ margin-top:15px;
+}
+iframe,video{
+ width:100%;
+ height:100%;
+ border:0;
 }
 .grid{
  display:grid;
@@ -76,42 +99,27 @@ main{
  object-fit:cover;
  background:#222;
 }
-.movie h3,.movie p{
- padding:0 10px;
+.movie h3{
  font-size:14px;
+ padding:0 10px;
 }
-.movie p{color:#aaa}
-dialog{
- background:#151515;
- color:white;
- border:1px solid #444;
- border-radius:15px;
- width:95%;
- max-width:1000px;
- max-height:90vh;
- overflow:auto;
+.movie p{
+ color:#aaa;
+ padding:0 10px;
+ font-size:13px;
 }
-dialog::backdrop{background:#000d}
-iframe{
- width:100%;
- aspect-ratio:16/9;
- border:0;
- background:black;
- border-radius:12px;
- margin-top:15px;
+.controls{
+ display:flex;
+ flex-wrap:wrap;
+ gap:10px;
+ margin-top:12px;
 }
-#setup{
- padding:20px;
- background:#181818;
- border-radius:12px;
- margin-bottom:20px;
-}
+p{color:#aaa}
+a{color:white}
 #more{
  display:block;
  margin:25px auto;
 }
-a{color:white}
-p{line-height:1.5}
 </style>
 </head>
 
@@ -119,6 +127,7 @@ p{line-height:1.5}
 
 <header>
 <div class="logo">DANFLIX</div>
+
 <input id="search" placeholder="Search movies and TV shows">
 
 <nav>
@@ -127,19 +136,79 @@ p{line-height:1.5}
 <button onclick="browse('tv/popular')">TV Shows</button>
 <button onclick="browse('movie/now_playing')">New Releases</button>
 <button onclick="browse('movie/top_rated')">Top Rated</button>
+<button onclick="settings()">Settings</button>
 </nav>
 </header>
 
 <main>
 
-<div id="setup">
+<div class="panel" id="setup">
 <h2>Connect DANFLIX</h2>
-<input id="key" type="password" placeholder="TMDB API key">
+<input id="keyInput" type="password" placeholder="TMDB API key">
 <button class="red" onclick="connect()">Connect</button>
+<p id="connectStatus"></p>
+</div>
+
+<div class="panel" id="watch">
+
+<h2 id="playerTitle">Watch Movies & TV Shows</h2>
+
+<div class="player">
+<iframe id="frame"
+ title="DANFLIX Player"
+ allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+ allowfullscreen hidden>
+</iframe>
+
+<video id="video" controls playsinline hidden></video>
+</div>
+
+<h3>Select content</h3>
+
+<select id="type" onchange="changeType()">
+<option value="movie">Movie</option>
+<option value="tv">TV Show</option>
+</select>
+
+<input id="movieId" placeholder="TMDB or IMDb ID">
+
+<div id="episodes" hidden>
+<label>Season</label>
+<input id="season" type="number" min="1" value="1">
+<label>Episode</label>
+<input id="episode" type="number" min="1" value="1">
+</div>
+
+<div class="controls">
+<button class="red" onclick="play()">▶ Play</button>
+<button onclick="testPlayer()">Test Player</button>
+<button onclick="addSource()">Add Video Source</button>
+<button onclick="stopPlayer()">Stop</button>
+</div>
+
+<div id="sourceBox" hidden>
+<input id="sourceURL" placeholder="Approved video or embed URL">
+
+<select id="sourceType">
+<option value="embed">Embedded Player</option>
+<option value="video">MP4 or M3U8 Video</option>
+</select>
+
+<button onclick="saveSource()">Save Source</button>
+</div>
+
+<p id="status">Enter a movie or TV show ID.</p>
+<p id="description"></p>
+
+<a id="availability" target="_blank"
+ rel="noopener noreferrer" hidden>
+Find streaming availability
+</a>
+
 </div>
 
 <h2 id="heading">Trending Now</h2>
-<p id="status"></p>
+<p id="catalogueStatus"></p>
 
 <div class="grid" id="catalogue"></div>
 
@@ -149,62 +218,23 @@ Load More
 
 </main>
 
-<dialog id="modal">
-
-<button onclick="$('modal').close()">✕ Close</button>
-
-<h1 id="title"></h1>
-<p id="overview"></p>
-
-<div id="episodes" hidden>
-<select id="season"></select>
-<select id="episode"></select>
-</div>
-
-<button class="red" onclick="play()">▶ Play</button>
-
-<button onclick="$('sourceBox').hidden=false">
-Add Video Source
-</button>
-
-<div id="sourceBox" hidden>
-<input id="source" placeholder="Approved embed URL">
-<button onclick="saveSource()">Save Source</button>
-</div>
-
-<p id="playerStatus"></p>
-
-<iframe id="player"
- title="DANFLIX Player"
- allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
- allowfullscreen hidden>
-</iframe>
-
-<p><a id="availability" target="_blank" rel="noopener noreferrer">
-Find streaming availability
-</a></p>
-
-</dialog>
-
 <script>
 const API="https://api.themoviedb.org/3";
 const IMG="https://image.tmdb.org/t/p/";
 const $=id=>document.getElementById(id);
 
 let key=localStorage.getItem("danflix_key")||"";
+let sources={};
+let hls=null;
 let endpoint="trending/all/week";
 let page=1;
 let query="";
 let generation=0;
 let timer;
-let selected=null;
-let detailGeneration=0;
-let episodeGeneration=0;
-let sources={};
 
 try{
  sources=JSON.parse(
- localStorage.getItem("danflix_embeds")||"{}"
+ localStorage.getItem("danflix_sources")||"{}"
  )||{};
 }catch(e){}
 
@@ -217,80 +247,263 @@ async function request(path,params={}){
  url.searchParams.set(k,v));
 
  const response=await fetch(url);
- if(!response.ok)throw new Error("Connection failed");
+
+ if(!response.ok)
+ throw new Error("TMDB connection failed");
+
  return response.json();
 }
 
 async function connect(){
- key=$("key").value.trim();
- if(!key)return;
+ key=$("keyInput").value.trim();
+
+ if(!key){
+ $("connectStatus").textContent="Enter your API key.";
+ return;
+ }
 
  try{
  await request("configuration");
  localStorage.setItem("danflix_key",key);
  $("setup").hidden=true;
+ $("keyInput").value="";
  browse("trending/all/week");
  }catch(e){
- $("status").textContent="Invalid API key or connection problem.";
+ $("connectStatus").textContent="Invalid API key or connection problem.";
  }
 }
 
-function typeOf(item){
- return item.media_type||(item.title?"movie":"tv");
+function settings(){
+ $("setup").hidden=false;
+ $("setup").scrollIntoView({behavior:"smooth"});
 }
 
-function nameOf(item){
- return item.title||item.name||"Untitled";
+function changeType(){
+ $("episodes").hidden=$("type").value!=="tv";
+ stopPlayer();
+ $("sourceBox").hidden=true;
+ $("status").textContent="Enter a title ID.";
 }
 
-async function browse(path){
- clearTimeout(timer);
- endpoint=path;
- query="";
- page=1;
- generation++;
- $("search").value="";
- $("catalogue").replaceChildren();
+async function sourceID(){
+ let id=$("movieId").value.trim();
+ const type=$("type").value;
 
- $("heading").textContent={
- "trending/all/week":"Trending Now",
- "movie/popular":"Popular Movies",
- "tv/popular":"Popular TV Shows",
- "movie/now_playing":"New Releases",
- "movie/top_rated":"Top Rated"
- }[path]||"Discover";
+ if(!/^(\d+|tt\d+)$/.test(id))
+ throw new Error("Enter a valid TMDB or IMDb ID.");
 
- load();
+ if(id.startsWith("tt")){
+ const data=await request("find/"+id,{
+ external_source:"imdb_id"
+ });
+
+ const result=type==="movie"?
+ data.movie_results[0]:data.tv_results[0];
+
+ if(!result)
+ throw new Error("Title not found.");
+
+ id=result.id;
+ }
+
+ let result=type+"_"+id;
+
+ if(type==="tv"){
+ const season=Number($("season").value);
+ const episode=Number($("episode").value);
+
+ if(!Number.isInteger(season)||
+ !Number.isInteger(episode)||
+ season<1||episode<1)
+ throw new Error("Enter valid season and episode numbers.");
+
+ result+="_"+season+"_"+episode;
+ }
+
+ return result;
 }
 
-async function load(){
- if(!key)return;
-
- const current=generation;
- $("more").hidden=true;
- $("status").textContent="Loading...";
-
+async function addSource(){
  try{
- const params={page};
- if(query)params.query=query;
+ const id=await sourceID();
+ const source=sources[id];
 
- const data=await request(endpoint,params);
- if(current!==generation)return;
+ $("sourceBox").hidden=false;
+ $("sourceURL").value=
+ typeof source==="string"?source:
+ source?.url||"";
 
- const items=data.results.filter(item=>
- item.media_type!=="person"&&(item.title||item.name));
-
- items.forEach(addCard);
-
- $("status").textContent=
- items.length?"":"No results found.";
-
- $("more").hidden=page>=data.total_pages;
+ $("sourceType").value=
+ source?.type||
+ (typeof source==="string"&&
+ /\.(mp4|m3u8)(\?|$)/i.test(source)
+ ?"video":"embed");
 
  }catch(e){
- if(current===generation)
- $("status").textContent="Unable to load movies.";
+ $("status").textContent=e.message;
  }
+}
+
+async function saveSource(){
+ try{
+ const id=await sourceID();
+ const url=new URL($("sourceURL").value.trim());
+
+ if(url.protocol!=="https:")
+ throw new Error("Enter a valid HTTPS URL.");
+
+ sources[id]={
+ url:url.href,
+ type:$("sourceType").value
+ };
+
+ localStorage.setItem(
+ "danflix_sources",
+ JSON.stringify(sources)
+ );
+
+ $("sourceBox").hidden=true;
+ $("status").textContent="Source saved. Press Play.";
+
+ }catch(e){
+ $("status").textContent=e.message;
+ }
+}
+
+async function play(){
+ try{
+ const id=await sourceID();
+ const source=sources[id];
+
+ if(!source){
+ $("status").textContent=
+ "No playback source saved for this title.";
+ await addSource();
+ return;
+ }
+
+ if(typeof source==="string"){
+ startPlayer(source,
+ /\.(mp4|m3u8)(\?|$)/i.test(source)
+ ?"video":"embed");
+ }else{
+ startPlayer(source.url,source.type);
+ }
+
+ }catch(e){
+ $("status").textContent=e.message;
+ }
+}
+
+function startPlayer(url,type){
+ stopPlayer();
+
+ if(type==="embed"){
+ $("frame").src=url;
+ $("frame").hidden=false;
+ $("status").textContent="Embedded player requested.";
+ return;
+ }
+
+ const video=$("video");
+ video.hidden=false;
+ $("status").textContent="Loading video...";
+
+ if(/\.m3u8(\?|$)/i.test(url)&&
+ !video.canPlayType("application/vnd.apple.mpegurl")){
+
+ if(window.Hls&&Hls.isSupported()){
+ hls=new Hls();
+ hls.loadSource(url);
+ hls.attachMedia(video);
+
+ hls.on(Hls.Events.MANIFEST_PARSED,()=>{
+ video.play().catch(()=>{});
+ });
+
+ hls.on(Hls.Events.ERROR,(event,data)=>{
+ if(data.fatal)
+ $("status").textContent="Video source unavailable.";
+ });
+
+ }else{
+ $("status").textContent="HLS unsupported.";
+ }
+
+ }else{
+ video.src=url;
+ video.play().catch(()=>{});
+ }
+}
+
+function stopPlayer(){
+ $("frame").hidden=true;
+ $("frame").removeAttribute("src");
+
+ const video=$("video");
+ video.hidden=true;
+
+ if(hls){
+ hls.destroy();
+ hls=null;
+ }
+
+ video.pause();
+ video.removeAttribute("src");
+ video.load();
+}
+
+function testPlayer(){
+ $("playerTitle").textContent="Big Buck Bunny — Test";
+
+ startPlayer(
+ "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+ "video"
+ );
+}
+
+$("video").addEventListener("playing",()=>{
+ $("status").textContent="Now playing";
+});
+
+$("video").addEventListener("error",()=>{
+ if(!$("video").hidden)
+ $("status").textContent="Video unavailable or unsupported.";
+});
+
+function typeOf(item){
+ return item.media_type||
+ (item.title?"movie":"tv");
+}
+
+function selectMovie(item){
+ stopPlayer();
+
+ $("type").value=typeOf(item);
+ changeType();
+
+ $("movieId").value=item.id;
+ $("season").value=1;
+ $("episode").value=1;
+
+ $("playerTitle").textContent=
+ item.title||item.name;
+
+ $("description").textContent=
+ item.overview||"";
+
+ $("availability").href=
+ "https://www.themoviedb.org/"+
+ typeOf(item)+"/"+item.id+"/watch";
+
+ $("availability").hidden=false;
+
+ $("status").textContent=
+ "Title selected. Press Play.";
+
+ $("watch").scrollIntoView({
+ behavior:"smooth"
+ });
 }
 
 function addCard(item){
@@ -299,163 +512,88 @@ function addCard(item){
 
  const img=document.createElement("img");
  img.loading="lazy";
- img.alt=nameOf(item);
+ img.alt=item.title||item.name;
 
  if(item.poster_path)
  img.src=IMG+"w342"+item.poster_path;
 
  const title=document.createElement("h3");
- title.textContent=nameOf(item);
+ title.textContent=item.title||item.name;
 
- const rating=document.createElement("p");
- rating.textContent="★ "+
+ const info=document.createElement("p");
+ info.textContent=
+ (item.release_date||item.first_air_date||"")
+ .slice(0,4)+" · ★ "+
  Number(item.vote_average||0).toFixed(1);
 
- card.append(img,title,rating);
- card.onclick=()=>details(item);
+ card.append(img,title,info);
+ card.onclick=()=>selectMovie(item);
 
  $("catalogue").appendChild(card);
 }
 
-async function details(item){
- const current=++detailGeneration;
- selected=item;
+async function browse(path){
+ clearTimeout(timer);
+ endpoint=path;
+ query="";
+ page=1;
+ generation++;
 
- stopPlayer();
+ $("search").value="";
+ $("catalogue").replaceChildren();
 
- $("title").textContent=nameOf(item);
- $("overview").textContent=item.overview||"";
- $("episodes").hidden=true;
- $("season").replaceChildren();
- $("episode").replaceChildren();
- $("sourceBox").hidden=true;
- $("source").value="";
- $("playerStatus").textContent="";
+ $("heading").textContent={
+ "trending/all/week":"Trending Now",
+ "movie/popular":"Popular Movies",
+ "tv/popular":"Popular TV Shows",
+ "movie/now_playing":"New Releases",
+ "movie/top_rated":"Top Rated Movies"
+ }[path]||"Discover";
 
- $("availability").href=
- "https://www.themoviedb.org/"+
- typeOf(item)+"/"+item.id+"/watch";
-
- if(!$("modal").open)
- $("modal").showModal();
-
- if(typeOf(item)==="tv"){
- try{
- const show=await request("tv/"+item.id);
- if(current!==detailGeneration)return;
-
- show.seasons.filter(s=>s.season_number>0)
- .forEach(s=>{
- $("season").add(
- new Option(s.name,s.season_number)
- );
- });
-
- if($("season").options.length){
- $("episodes").hidden=false;
- loadEpisodes();
- }
-
- }catch(e){
- $("playerStatus").textContent="Unable to load seasons.";
- }
- }
+ await load();
 }
 
-async function loadEpisodes(){
- const current=++episodeGeneration;
- const detail=detailGeneration;
+async function load(){
+ if(!key)return;
 
- stopPlayer();
- $("episode").replaceChildren();
+ const current=generation;
+ $("more").hidden=true;
+ $("catalogueStatus").textContent="Loading...";
 
  try{
- const data=await request(
- "tv/"+selected.id+"/season/"+$("season").value
- );
+ const params={page};
 
- if(current!==episodeGeneration||
- detail!==detailGeneration)return;
+ if(query)params.query=query;
 
- data.episodes.forEach(ep=>{
- $("episode").add(new Option(
- "Episode "+ep.episode_number+" - "+ep.name,
- ep.episode_number
- ));
- });
+ const data=await request(endpoint,params);
 
- }catch(e){
- $("playerStatus").textContent="Unable to load episodes.";
- }
-}
+ if(current!==generation)return;
 
-$("season").onchange=loadEpisodes;
-$("episode").onchange=stopPlayer;
+ const items=data.results.filter(item=>
+ item.media_type!=="person"&&
+ (item.title||item.name));
 
-function sourceID(){
- if(!selected)return null;
+ items.forEach(addCard);
 
- if(typeOf(selected)==="tv"){
- if(!$("season").value||!$("episode").value)
- return null;
+ $("catalogueStatus").textContent=
+ items.length?"":"No results found.";
 
- return "tv_"+selected.id+"_"+
- $("season").value+"_"+$("episode").value;
- }
-
- return "movie_"+selected.id;
-}
-
-function saveSource(){
- const id=sourceID();
- if(!id)return;
-
- try{
- const url=new URL($("source").value.trim());
- if(url.protocol!=="https:")throw new Error();
-
- sources[id]=url.href;
-
- localStorage.setItem(
- "danflix_embeds",JSON.stringify(sources)
- );
-
- $("sourceBox").hidden=true;
- $("playerStatus").textContent="Source saved. Press Play.";
+ $("more").hidden=page>=data.total_pages;
 
  }catch(e){
- $("playerStatus").textContent="Enter a valid HTTPS embed URL.";
+ if(current===generation){
+ $("catalogueStatus").textContent=
+ "Unable to load catalogue.";
+ if(page>1){
+ page--;
+ $("more").hidden=false;
+ }
+ }
  }
 }
-
-function play(){
- const id=sourceID();
-
- if(!id||!sources[id]){
- $("playerStatus").textContent=
- "No approved playback source connected for this title.";
- $("sourceBox").hidden=false;
- return;
- }
-
- $("player").src=sources[id];
- $("player").hidden=false;
- $("playerStatus").textContent="Player requested.";
-}
-
-function stopPlayer(){
- $("player").hidden=true;
- $("player").removeAttribute("src");
-}
-
-$("modal").addEventListener("close",()=>{
- detailGeneration++;
- episodeGeneration++;
- stopPlayer();
- selected=null;
-});
 
 function loadMore(){
+ if($("more").hidden)return;
  page++;
  load();
 }
@@ -474,8 +612,10 @@ $("search").addEventListener("input",()=>{
  endpoint="search/multi";
  page=1;
  generation++;
- $("catalogue").replaceChildren();
+
  $("heading").textContent="Search Results";
+ $("catalogue").replaceChildren();
+
  load();
 
  },400);
