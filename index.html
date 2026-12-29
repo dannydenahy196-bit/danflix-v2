@@ -15,55 +15,130 @@ body{
  font-family:Arial,sans-serif;
 }
 header{
- padding:22px;
+ position:sticky;
+ top:0;
+ z-index:10;
  background:#111;
- border-bottom:1px solid #292929;
+ padding:18px;
+ border-bottom:1px solid #333;
 }
 .logo{
  color:#e50914;
  font-size:34px;
  font-weight:900;
+ margin-bottom:15px;
 }
-main{
- max-width:1100px;
- margin:auto;
- padding:18px;
-}
-.player{
- width:100%;
- aspect-ratio:16/9;
- background:#000;
- border-radius:12px;
- overflow:hidden;
-}
-iframe{
- width:100%;
- height:100%;
- border:0;
-}
-input,select{
+input{
  width:100%;
  padding:14px;
- margin:7px 0;
+ border:1px solid #444;
+ border-radius:10px;
  background:#222;
  color:white;
- border:1px solid #444;
- border-radius:8px;
  font-size:16px;
+}
+nav{
+ display:flex;
+ gap:8px;
+ overflow:auto;
+ margin-top:15px;
 }
 button{
- width:100%;
- padding:15px;
- background:#e50914;
- color:white;
  border:0;
+ background:#252525;
+ color:white;
+ padding:12px 18px;
  border-radius:8px;
- font-size:16px;
  font-weight:bold;
- margin-top:12px;
+ cursor:pointer;
+ white-space:nowrap;
+}
+button.active,.red{
+ background:#e50914;
+}
+main{
+ padding:16px;
+ max-width:1400px;
+ margin:auto;
+}
+.hero{
+ min-height:340px;
+ background-size:cover;
+ background-position:center;
+ border-radius:15px;
+ display:flex;
+ flex-direction:column;
+ justify-content:flex-end;
+ padding:25px;
+ margin-bottom:25px;
+}
+.hero h1{
+ font-size:34px;
+ margin:0;
+}
+.hero p{
+ max-width:550px;
+ line-height:1.5;
+}
+.grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fill,minmax(140px,1fr));
+ gap:14px;
+}
+.movie{
+ background:#181818;
+ border-radius:10px;
+ overflow:hidden;
  cursor:pointer;
 }
-p{color:#aaa}
+.movie img{
+ width:100%;
+ aspect-ratio:2/3;
+ object-fit:cover;
+ background:#222;
+}
+.movie h3{
+ font-size:14px;
+ padding:0 10px;
+}
+.movie p{
+ color:#aaa;
+ padding:0 10px;
+ font-size:13px;
+}
+dialog{
+ background:#151515;
+ color:white;
+ border:1px solid #444;
+ border-radius:15px;
+ width:95%;
+ max-width:900px;
+ max-height:90vh;
+ overflow:auto;
+}
+dialog::backdrop{
+ background:#000c;
+}
+#details img{
+ width:140px;
+ border-radius:10px;
+}
+#details p{
+ line-height:1.6;
+}
+#setup{
+ padding:20px;
+ background:#181818;
+ border-radius:12px;
+ margin-bottom:20px;
+}
+#setup button{
+ margin-top:10px;
+}
+#more{
+ display:block;
+ margin:25px auto;
+}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -71,75 +146,276 @@ p{color:#aaa}
 <body>
 
 <header>
- <div class="logo">DANFLIX</div>
+<div class="logo">DANFLIX</div>
+
+<input id="search" placeholder="Search movies and TV shows">
+
+<nav>
+<button onclick="browse('trending/all/week')">Trending</button>
+<button onclick="browse('movie/popular')">Movies</button>
+<button onclick="browse('tv/popular')">TV Shows</button>
+<button onclick="browse('movie/now_playing')">New Releases</button>
+<button onclick="browse('movie/top_rated')">Top Rated</button>
+</nav>
 </header>
 
 <main>
 
-<h2>Watch Movies & TV Shows</h2>
-
-<div class="player">
- <iframe
- id="player"
- title="DANFLIX Player"
- allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
- allowfullscreen>
- </iframe>
+<div id="setup">
+<h2>Connect DANFLIX</h2>
+<p>Enter your TMDB API key.</p>
+<input id="key" type="password" placeholder="TMDB API key">
+<button class="red" onclick="connect()">Connect</button>
 </div>
 
-<h3>Select content</h3>
+<div id="hero" class="hero" hidden></div>
 
-<select id="type" onchange="changeType()">
- <option value="movie">Movie</option>
- <option value="tv">TV Show</option>
-</select>
+<h2 id="heading">Trending Now</h2>
+<p id="status"></p>
 
-<input id="movieId" placeholder="TMDB or IMDb ID">
+<div class="grid" id="catalogue"></div>
 
-<div id="episodes" hidden>
- <input id="season" type="number" min="1" value="1" placeholder="Season">
- <input id="episode" type="number" min="1" value="1" placeholder="Episode">
-</div>
-
-<button onclick="play()">▶ Play</button>
-
-<p id="status">Enter a movie or TV show ID.</p>
+<button id="more" onclick="loadMore()" hidden>
+Load More
+</button>
 
 </main>
 
+<dialog id="modal">
+<button onclick="document.getElementById('modal').close()">
+✕ Close
+</button>
+<div id="details"></div>
+</dialog>
+
 <script>
-function changeType(){
- document.getElementById("episodes").hidden =
- document.getElementById("type").value !== "tv";
+const API="https://api.themoviedb.org/3";
+const IMG="https://image.tmdb.org/t/p/";
+
+let key="";
+let page=1;
+let endpoint="trending/all/week";
+let query="";
+let generation=0;
+let timer;
+
+const $=id=>document.getElementById(id);
+
+async function request(path,params={}){
+ const url=new URL(API+"/"+path);
+ url.searchParams.set("api_key",key);
+ url.searchParams.set("language","en-GB");
+
+ Object.entries(params).forEach(([k,v])=>
+ url.searchParams.set(k,v));
+
+ const response=await fetch(url);
+ if(!response.ok)throw new Error("TMDB connection failed");
+ return response.json();
 }
 
-function play(){
- const id = document.getElementById("movieId").value.trim();
- const type = document.getElementById("type").value;
- const status = document.getElementById("status");
+async function connect(){
+ key=$("key").value.trim();
+ if(!key)return;
 
- if(!/^(\d+|tt\d+)$/.test(id)){
-  status.textContent = "Enter a valid TMDB or IMDb ID.";
-  return;
+ try{
+ await request("configuration");
+ $("setup").hidden=true;
+ $("key").value="";
+ browse("trending/all/week");
+ }catch(e){
+ $("status").textContent=
+ "Invalid API key or connection problem.";
  }
-
- let url = "https://bingeapi.st/embed/" + type + "/" + id;
-
- if(type === "tv"){
-  const season = Number(document.getElementById("season").value);
-  const episode = Number(document.getElementById("episode").value);
-
-  if(!Number.isInteger(season) || !Number.isInteger(episode) || season < 1 || episode < 1){
-   status.textContent = "Enter valid season and episode numbers.";
-   return;
-  }
-
-  url += "/" + season + "/" + episode;
- }
-
- document.getElementById("player").src = url;
- status.textContent = "Player requested. Availability depends on the provider.";
 }
+
+function typeOf(item){
+ return item.media_type ||
+ (item.title ? "movie":"tv");
+}
+
+function nameOf(item){
+ return item.title || item.name || "Untitled";
+}
+
+async function browse(path){
+ endpoint=path;
+ query="";
+ $("search").value="";
+ page=1;
+ generation++;
+ $("catalogue").replaceChildren();
+ $("hero").hidden=true;
+ $("heading").textContent={
+ "trending/all/week":"Trending Now",
+ "movie/popular":"Popular Movies",
+ "tv/popular":"Popular TV Shows",
+ "movie/now_playing":"New Releases",
+ "movie/top_rated":"Top Rated Movies"
+ }[path] || "Discover";
+
+ await load();
+}
+
+async function load(){
+ if(!key)return;
+
+ const current=generation;
+ $("status").textContent="Loading...";
+ $("more").hidden=true;
+
+ try{
+ const params={page};
+ if(query)params.query=query;
+
+ const data=await request(endpoint,params);
+
+ if(current!==generation)return;
+
+ const items=data.results.filter(item=>
+ item.media_type!=="person" &&
+ (item.title || item.name));
+
+ if(page===1 && !query && items.length){
+ featured(items[0]);
+ }
+
+ items.forEach(addCard);
+
+ $("status").textContent=
+ items.length ? "" : "No results found.";
+
+ $("more").hidden=page>=data.total_pages;
+ }catch(e){
+ if(current===generation)
+ $("status").textContent="Unable to load catalogue.";
+ }
+}
+
+function featured(item){
+ const hero=$("hero");
+ hero.replaceChildren();
+ hero.hidden=false;
+
+ hero.style.backgroundImage=item.backdrop_path ?
+ "linear-gradient(0deg,#080808,transparent),url("+IMG+
+ "w1280"+item.backdrop_path+")" :
+ "linear-gradient(135deg,#333,#080808)";
+
+ const title=document.createElement("h1");
+ title.textContent=nameOf(item);
+
+ const text=document.createElement("p");
+ text.textContent=(item.overview||"").slice(0,220);
+
+ const button=document.createElement("button");
+ button.className="red";
+ button.textContent="View Movie";
+ button.onclick=()=>details(item);
+
+ hero.append(title,text,button);
+}
+
+function addCard(item){
+ const card=document.createElement("div");
+ card.className="movie";
+
+ const img=document.createElement("img");
+ img.loading="lazy";
+ img.alt=nameOf(item);
+
+ if(item.poster_path){
+ img.src=IMG+"w342"+item.poster_path;
+ }
+
+ const title=document.createElement("h3");
+ title.textContent=nameOf(item);
+
+ const info=document.createElement("p");
+ info.textContent=
+ (item.release_date||item.first_air_date||"")
+ .slice(0,4)+" · ★ "+
+ Number(item.vote_average||0).toFixed(1);
+
+ card.append(img,title,info);
+ card.onclick=()=>details(item);
+
+ $("catalogue").appendChild(card);
+}
+
+async function details(item){
+ const box=$("details");
+ box.replaceChildren();
+
+ const title=document.createElement("h1");
+ title.textContent=nameOf(item);
+
+ const overview=document.createElement("p");
+ overview.textContent=item.overview||
+ "No description available.";
+
+ const id=document.createElement("p");
+ id.textContent="TMDB ID: "+item.id;
+
+ box.append(title,overview,id);
+
+ const link=document.createElement("a");
+ link.href="https://www.themoviedb.org/"+
+ typeOf(item)+"/"+item.id+"/watch";
+ link.target="_blank";
+ link.rel="noopener noreferrer";
+ link.style.color="#fff";
+ link.textContent="Find streaming availability";
+
+ box.appendChild(link);
+
+ $("modal").showModal();
+
+ if(typeOf(item)==="tv"){
+ try{
+ const show=await request("tv/"+item.id);
+
+ if(!$("modal").open ||
+ !box.contains(title))return;
+
+ const heading=document.createElement("h2");
+ heading.textContent="Seasons";
+ box.appendChild(heading);
+
+ show.seasons.forEach(season=>{
+ const row=document.createElement("p");
+ row.textContent=season.name+
+ " · "+season.episode_count+" episodes";
+ box.appendChild(row);
+ });
+ }catch(e){}
+ }
+}
+
+function loadMore(){
+ page++;
+ load();
+}
+
+$("search").addEventListener("input",()=>{
+ clearTimeout(timer);
+
+ timer=setTimeout(()=>{
+ query=$("search").value.trim();
+ if(!query){
+ browse("trending/all/week");
+ return;
+ }
+
+ endpoint="search/multi";
+ page=1;
+ generation++;
+ $("hero").hidden=true;
+ $("heading").textContent="Search Results";
+ $("catalogue").replaceChildren();
+ load();
+ },400);
+});
 </script>
 
 </body>
