@@ -5,35 +5,142 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DANFLIX</title>
+
 <style>
-body {
- background: #080808;
- color: white;
- font-family: Arial, sans-serif;
- padding: 20px;
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#080808;
+ color:white;
+ font-family:Arial,sans-serif;
 }
-h1 {
- color: #e50914;
- font-size: 36px;
+header{
+ padding:22px;
+ background:#111;
+ border-bottom:1px solid #292929;
 }
-iframe {
- width: 100%;
- aspect-ratio: 16/9;
- border: none;
- border-radius: 12px;
+.logo{
+ color:#e50914;
+ font-size:34px;
+ font-weight:900;
 }
+main{
+ max-width:1100px;
+ margin:auto;
+ padding:18px;
+}
+.player{
+ width:100%;
+ aspect-ratio:16/9;
+ background:#000;
+ border-radius:12px;
+ overflow:hidden;
+}
+iframe{
+ width:100%;
+ height:100%;
+ border:0;
+}
+input,select{
+ width:100%;
+ padding:14px;
+ margin:7px 0;
+ background:#222;
+ color:white;
+ border:1px solid #444;
+ border-radius:8px;
+ font-size:16px;
+}
+button{
+ width:100%;
+ padding:15px;
+ background:#e50914;
+ color:white;
+ border:0;
+ border-radius:8px;
+ font-size:16px;
+ font-weight:bold;
+ margin-top:12px;
+ cursor:pointer;
+}
+p{color:#aaa}
+[hidden]{display:none!important}
 </style>
 </head>
+
 <body>
 
-<h1>DANFLIX</h1>
-<h2>Welcome to DANFLIX</h2>
-<p>Test Movie Player</p>
+<header>
+ <div class="logo">DANFLIX</div>
+</header>
 
-<iframe
- src="https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"
+<main>
+
+<h2>Watch Movies & TV Shows</h2>
+
+<div class="player">
+ <iframe
+ id="player"
+ title="DANFLIX Player"
+ allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
  allowfullscreen>
-</iframe>
+ </iframe>
+</div>
+
+<h3>Select content</h3>
+
+<select id="type" onchange="changeType()">
+ <option value="movie">Movie</option>
+ <option value="tv">TV Show</option>
+</select>
+
+<input id="movieId" placeholder="TMDB or IMDb ID">
+
+<div id="episodes" hidden>
+ <input id="season" type="number" min="1" value="1" placeholder="Season">
+ <input id="episode" type="number" min="1" value="1" placeholder="Episode">
+</div>
+
+<button onclick="play()">▶ Play</button>
+
+<p id="status">Enter a movie or TV show ID.</p>
+
+</main>
+
+<script>
+function changeType(){
+ document.getElementById("episodes").hidden =
+ document.getElementById("type").value !== "tv";
+}
+
+function play(){
+ const id = document.getElementById("movieId").value.trim();
+ const type = document.getElementById("type").value;
+ const status = document.getElementById("status");
+
+ if(!/^(\d+|tt\d+)$/.test(id)){
+  status.textContent = "Enter a valid TMDB or IMDb ID.";
+  return;
+ }
+
+ let url = "https://bingeapi.st/embed/" + type + "/" + id;
+
+ if(type === "tv"){
+  const season = Number(document.getElementById("season").value);
+  const episode = Number(document.getElementById("episode").value);
+
+  if(!Number.isInteger(season) || !Number.isInteger(episode) || season < 1 || episode < 1){
+   status.textContent = "Enter valid season and episode numbers.";
+   return;
+  }
+
+  url += "/" + season + "/" + episode;
+ }
+
+ document.getElementById("player").src = url;
+ status.textContent = "Player requested. Availability depends on the provider.";
+}
+</script>
 
 </body>
 </html>
